@@ -1,0 +1,19 @@
+{
+  "name": "n8n-lead-automation",
+  "version": "2.0.0",
+  "description": "Plataforma de captação e gestão de leads integrada ao n8n: autenticação segura, regras de negócio, dashboard dia/noite.",
+  "type": "module",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning src/server.js",
+    "dev": "NODE_ENV=development node --disable-warning=ExperimentalWarning --watch src/server.js",
+    "test": "node --disable-warning=ExperimentalWarning --test --test-concurrency=1 test/*.test.js",
+    "seed": "node --disable-warning=ExperimentalWarning scripts/seed.js",
+    "create-admin": "node --disable-warning=ExperimentalWarning scripts/create-admin.js",
+    "screenshots": "node --disable-warning=ExperimentalWarning scripts/screenshots.js"
+  },
+  "license": "MIT"
+}

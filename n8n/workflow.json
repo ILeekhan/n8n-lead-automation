@@ -1,0 +1,213 @@
+{
+  "name": "Funil — Captação de leads",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "cadastro-lead",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "={{ $env.FUNIL_ALLOWED_ORIGINS || \"*\" }}"
+        }
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "02acc4ae-0491-4038-83bd-06eb67d854f8",
+      "name": "Webhook",
+      "webhookId": "99e98e2a-baca-48fa-afd9-22e83e2e7d0b",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_ME",
+          "name": "Token do formulário"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Nó \"Validar e normalizar\" do n8n (modo: Run Once for All Items).\n// Espelha as regras da API: rejeita cedo o que a API também rejeitaria.\nconst DDD = new Set([11,12,13,14,15,16,17,18,19,21,22,24,27,28,31,32,33,34,35,37,38,41,42,43,44,45,46,47,48,49,51,53,54,55,61,62,63,64,65,66,67,68,69,71,73,74,75,77,79,81,82,83,84,85,86,87,88,89,91,92,93,94,95,96,97,98,99]);\nconst ORIGENS = ['site', 'indicacao', 'webhook', 'evento'];\nconst clean = (v, max) => (typeof v === 'string' ? v.normalize('NFC').replace(/[\\u0000-\\u001F\\u007F-\\u009F\\u200B-\\u200F\\u2028-\\u202E\\u2066-\\u2069\\uFEFF]/g, '').replace(/\\s+/g, ' ').trim().slice(0, max) : '');\nconst digits = (v) => (typeof v === 'string' || typeof v === 'number' ? String(v).replace(/\\D/g, '') : '');\n\nfunction cpfValido(cpf) {\n  if (cpf.length !== 11 || /^(\\d)\\1{10}$/.test(cpf)) return false;\n  const dv = (len) => { let s = 0; for (let i = 0; i < len; i++) s += Number(cpf[i]) * (len + 1 - i); const r = (s * 10) % 11; return r === 10 ? 0 : r; };\n  return dv(9) === Number(cpf[9]) && dv(10) === Number(cpf[10]);\n}\n\nconst results = [];\nfor (const item of $input.all()) {\n  const body = item.json.body && typeof item.json.body === 'object' && !Array.isArray(item.json.body) ? item.json.body : {};\n  const erros = {};\n\n  // Honeypot anti-robô: campo invisível no formulário que pessoas não preenchem.\n  if (body.website) {\n    results.push({ json: { valido: false, robo: true, erros: { _: 'Requisição recusada.' } } });\n    continue;\n  }\n\n  const nome = clean(body.nome, 120);\n  if (nome.length < 2 || nome.length > 100 || !/^[\\p{L}][\\p{L}\\p{M}' .-]*[\\p{L}.]$/u.test(nome)) erros.nome = 'Nome inválido.';\n\n  const email = clean(body.email, 300).toLowerCase();\n  if (email.length > 254 || !/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\\.[a-z]{2,24}$/.test(email) || email.includes('..')) erros.email = 'E-mail inválido.';\n\n  let telefone = digits(body.telefone);\n  if ((telefone.length === 12 || telefone.length === 13) && telefone.startsWith('55')) telefone = telefone.slice(2);\n  const numero = telefone.slice(2);\n  if (![10, 11].includes(telefone.length) || !DDD.has(Number(telefone.slice(0, 2)))\n      || (telefone.length === 11 && numero[0] !== '9') || (telefone.length === 10 && !/^[2-5]/.test(numero)) || /^(\\d)\\1+$/.test(numero)) {\n    erros.telefone = 'Telefone inválido (DDD + número).';\n  }\n\n  const cpf = digits(body.cpf);\n  if (cpf && !cpfValido(cpf)) erros.cpf = 'CPF inválido.';\n\n  const origem = ORIGENS.includes(body.origem) ? body.origem : 'webhook';\n  const consentimento = body.consentimento === true || body.consentimento === 'true' || body.consentimento === 'on';\n  if (!consentimento) erros.consentimento = 'É necessário o consentimento LGPD.';\n\n  const lead = {\n    nome, email, telefone, origem, consentimento: true,\n    cpf: cpf || undefined,\n    empresa: clean(body.empresa, 120) || undefined,\n    observacoes: clean(body.observacoes, 2000) || undefined,\n  };\n  results.push({ json: Object.keys(erros).length ? { valido: false, erros } : { valido: true, lead } });\n}\nreturn results;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "id": "915a6dfe-586b-41d1-ac63-a94a9d0c6e43",
+      "name": "Validar e normalizar"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.valido }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        0
+      ],
+      "id": "a7f3c1d2-1b2c-4d5e-8f90-1a2b3c4d5e6f",
+      "name": "Dados válidos?"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.FUNIL_API_URL }}/api/webhook/leads",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-API-Key",
+              "value": "={{ $env.FUNIL_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.lead) }}",
+        "options": {
+          "timeout": 10000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        680,
+        -100
+      ],
+      "id": "b8e4d2c3-2c3d-4e5f-9a01-2b3c4d5e6f70",
+      "name": "Enviar para o Funil",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "responseCode": "={{ $json.statusCode }}"
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        920,
+        -100
+      ],
+      "id": "7724d4fa-89c4-4e3b-8295-60c01d6d73b2",
+      "name": "Responder resultado"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ sucesso: false, mensagem: \"Verifique os campos informados.\", erros: $json.erros }) }}",
+        "options": {
+          "responseCode": 422
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        680,
+        120
+      ],
+      "id": "c9f5e3d4-3d4e-4f60-8b12-3c4d5e6f7081",
+      "name": "Responder erro de validação"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Validar e normalizar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar e normalizar": {
+      "main": [
+        [
+          {
+            "node": "Dados válidos?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dados válidos?": {
+      "main": [
+        [
+          {
+            "node": "Enviar para o Funil",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder erro de validação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar para o Funil": {
+      "main": [
+        [
+          {
+            "node": "Responder resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
